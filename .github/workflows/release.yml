@@ -35,7 +35,7 @@ jobs:
         id: meta-server
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ env.OWNER }}/ai-box-server
+          images: ghcr.io/${{ steps.owner.outputs.value }}/ai-box-server
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -58,7 +58,7 @@ jobs:
         id: meta-web
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ env.OWNER }}/ai-box-web
+          images: ghcr.io/${{ steps.owner.outputs.value }}/ai-box-web
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
