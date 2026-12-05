@@ -1,0 +1,74 @@
+# AI-Box 容器编排：server（Fastify + SQLite）+ web（nginx 静态托管 + /api 反代）
+# 启动：docker compose up -d --build
+# 环境变量：读取仓库根目录 .env（compose 自动加载）；未设置的项使用下方默认值，
+#          默认值与 server/src/config.ts 的 envSchema 默认值保持一致。
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    # node 作为 PID 1 时不会响应 SIGTERM，init 让 docker stop 正常收敛
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: "${PORT:-3001}"
+      JWT_SECRET: "${JWT_SECRET:-change-me-in-production}"
+      # 固定指向具名卷内的路径：本地 .env 里的相对路径在容器内不会落到卷上
+      DATABASE_PATH: /data/ai-box.db
+      AI_PROVIDER: "${AI_PROVIDER:-mock}"
+      AI_SERVICE_URL: "${AI_SERVICE_URL:-http://localhost:4000}"
+      AI_SERVICE_TOKEN: "${AI_SERVICE_TOKEN:-}"
+      AI_REQUEST_TIMEOUT_MS: "${AI_REQUEST_TIMEOUT_MS:-15000}"
+      AI_MOCK_CHUNK_DELAY_MS: "${AI_MOCK_CHUNK_DELAY_MS:-40}"
+      AI_MOCK_FAIL_RATE: "${AI_MOCK_FAIL_RATE:-0}"
+      CORS_ORIGIN: "${CORS_ORIGIN:-}"
+      TOKEN_TTL_SECONDS: "${TOKEN_TTL_SECONDS:-604800}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      # 容器内请求必然来自同网络的 nginx 容器，默认开启以按真实客户端 IP 限流
+      TRUST_PROXY: "${TRUST_PROXY:-true}"
+      RATE_LIMIT_LOGIN_MAX: "${RATE_LIMIT_LOGIN_MAX:-10}"
+      RATE_LIMIT_LOGIN_WINDOW_MS: "${RATE_LIMIT_LOGIN_WINDOW_MS:-300000}"
+      RATE_LIMIT_REGISTER_MAX: "${RATE_LIMIT_REGISTER_MAX:-5}"
+      RATE_LIMIT_REGISTER_WINDOW_MS: "${RATE_LIMIT_REGISTER_WINDOW_MS:-600000}"
+      RATE_LIMIT_CHAT_MAX: "${RATE_LIMIT_CHAT_MAX:-30}"
+      RATE_LIMIT_CHAT_WINDOW_MS: "${RATE_LIMIT_CHAT_WINDOW_MS:-60000}"
+      RATE_LIMIT_CORRECTION_MAX: "${RATE_LIMIT_CORRECTION_MAX:-10}"
+      RATE_LIMIT_CORRECTION_WINDOW_MS: "${RATE_LIMIT_CORRECTION_WINDOW_MS:-60000}"
+      RATE_LIMIT_REGENERATE_MAX: "${RATE_LIMIT_REGENERATE_MAX:-10}"
+      RATE_LIMIT_REGENERATE_WINDOW_MS: "${RATE_LIMIT_REGENERATE_WINDOW_MS:-60000}"
+      RATE_LIMIT_GUIDE_MAX: "${RATE_LIMIT_GUIDE_MAX:-5}"
+      RATE_LIMIT_GUIDE_WINDOW_MS: "${RATE_LIMIT_GUIDE_WINDOW_MS:-60000}"
+      RATE_LIMIT_QUESTION_MAX: "${RATE_LIMIT_QUESTION_MAX:-10}"
+      RATE_LIMIT_QUESTION_WINDOW_MS: "${RATE_LIMIT_QUESTION_WINDOW_MS:-60000}"
+      JOB_CONCURRENCY: "${JOB_CONCURRENCY:-2}"
+    volumes:
+      - ai-box-data:/data
+      # 备份输出目录也必须落在卷上：否则 db:backup 的产物只在容器可写层，
+      # 容器重建或升级镜像后就会丢失
+      - ai-box-backups:/app/server/backups
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + (process.env.PORT || '3001') + '/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  ai-box-data:
+  ai-box-backups:

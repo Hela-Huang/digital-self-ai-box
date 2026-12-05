@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+server/data/
+server/backups/
+*.log
+
+# 宿主机导出的备份与散落的 SQLite 文件，避免误提交
+backups/
+*.db
+*.db-wal
+*.db-shm
